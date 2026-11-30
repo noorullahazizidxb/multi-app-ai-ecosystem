@@ -60,6 +60,44 @@ import {
   triggerPdfDownload,
 } from '../lib/resume-pdf';
 import { ResumePaperPreview } from '../components/resume-paper-preview';
+import { CoverLetterPaperPreview } from '../components/cover-letter-paper-preview';
+
+function buildTailoredCoverPackage(resume: ResumeData, company: string, role: string) {
+  const topExp = resume.experience[0];
+  const secondExp = resume.experience[1];
+  const topSkills = resume.skills.flatMap((s) => s.items).slice(0, 6);
+  const topBullets = [
+    topExp?.bullets[0],
+    topExp?.bullets[1] || secondExp?.bullets[0],
+    secondExp?.bullets[0],
+  ].filter((b): b is string => Boolean(b && b.trim()));
+
+  const expSummaryPhrase = topExp
+    ? `most recently as ${topExp.role} at ${topExp.company}`
+    : `across high-throughput production engineering teams`;
+
+  const coverLetter = [
+    `Dear ${company} Hiring Team,`,
+    `I am writing to express strong interest in the ${role} position at ${company}. As a ${resume.headline || 'Senior Engineering Leader'}, ${expSummaryPhrase}, I specialize in turning complex architectural constraints into reliable, measurable business outcomes.`,
+    `Across my tenure${secondExp ? ` at ${topExp?.company || 'recent teams'} and ${secondExp.company}` : ''}, I have led end-to-end delivery spanning ${topSkills.slice(0, 4).join(', ') || 'distributed systems and cloud architecture'}, pairing deep technical rigor with cross-functional mentorship. Below are representative highlights aligned with ${company}'s engineering bar:`,
+    `I would welcome the opportunity to discuss how my background in ${topSkills.slice(0, 3).join(', ') || 'scalable systems'} can accelerate ${company}'s roadmap for the ${role} role. Thank you for your time and consideration.`,
+  ].join('\n\n');
+
+  return {
+    customSummary: `${resume.headline} tailored for ${company} (${role}), highlighting ${topSkills.slice(0, 4).join(', ')}.`,
+    priorityKeywords: topSkills.length ? topSkills : ['Distributed Systems', 'TypeScript', 'NestJS', 'Redis', 'Observability'],
+    recipientName: `${company} Engineering Hiring Committee`,
+    subjectLine: `Application for ${role} — ${company}`,
+    keyHighlights:
+      topBullets.length > 0
+        ? topBullets.slice(0, 3)
+        : [
+            'Architected multi-tenant cloud platforms achieving 99.98% uptime and sub-50ms p95 latency.',
+            'Reduced AI & infrastructure unit costs by 41% through dynamic routing and observability.',
+          ],
+    coverLetter,
+  };
+}
 
 const INTERVIEW_PROMPTS = [
   'Tell me about a time you resolved an architectural dispute in a high-stakes engineering project.',
@@ -117,11 +155,15 @@ function CareerForgeWorkspace() {
   const [tailorRole, setTailorRole] = React.useState('Principal Infrastructure Engineer');
   const [tailoring, setTailoring] = React.useState(false);
   const [tailorProgress, setTailorProgress] = React.useState(0);
+  const [coverLetterEditMode, setCoverLetterEditMode] = React.useState(false);
   const [tailoredPackage, setTailoredPackage] = React.useState<{
     customSummary: string;
     priorityKeywords: string[];
+    recipientName: string;
+    subjectLine: string;
+    keyHighlights: string[];
     coverLetter: string;
-  } | null>(null);
+  }>(() => buildTailoredCoverPackage(DEFAULT_RESUME_DATA, 'Stripe', 'Principal Infrastructure Engineer'));
 
   // FR-1.5 Voice Interview State
   const [promptIdx, setPromptIdx] = React.useState(0);
@@ -283,21 +325,25 @@ function CareerForgeWorkspace() {
     setTimeout(() => setTailorProgress(65), 350);
     setTimeout(() => {
       setTailorProgress(100);
-      const priorityKeywords = ['Distributed Systems', 'TypeScript', 'NestJS', 'Redis Lua', 'OpenTelemetry'];
-      const coverLetter = `Dear ${tailorCompany} Hiring Team,\n\nI am excited to apply for the ${tailorRole} role at ${tailorCompany}. Over the past 9+ years as a ${resume.headline}, I have architected resilient multi-tenant platforms processing 2.4M+ monthly AI requests at 99.98% uptime while cutting tail latency by 48%.\n\nAt DevMinds Cloud Systems and StripeFlow Financial, I led distributed TypeScript and NestJS microservices, implemented atomic Redis Lua rate limiting, and mentored 14 senior engineers across zero-downtime migrations. I would welcome the opportunity to bring this systems rigor to ${tailorCompany}.\n\nSincerely,\n${resume.fullName}`;
-      setTailoredPackage({
-        customSummary: `${resume.headline} tailored for ${tailorCompany} (${tailorRole}), combining distributed systems reliability, sub-50ms telemetry, and production AI governance.`,
-        priorityKeywords,
-        coverLetter,
-      });
+      setTailoredPackage(buildTailoredCoverPackage(resume, tailorCompany.trim(), tailorRole.trim()));
       setTailoring(false);
       toast({
         title: `Tailored Package Ready for ${tailorCompany}`,
-        description: 'Generated bespoke summary, priority keywords, and downloadable cover letter PDF.',
+        description: 'Updated executive cover letter sheet, alignment highlights, and paired PDF export.',
         variant: 'success',
       });
     }, 750);
   };
+
+  const todayFormatted = React.useMemo(
+    () =>
+      new Date().toLocaleDateString('en-US', {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    [],
+  );
 
   const handleExportCoverLetterPdf = async () => {
     if (!tailoredPackage) return;
@@ -308,10 +354,35 @@ function CareerForgeWorkspace() {
       letterBody: tailoredPackage.coverLetter,
       paperSize,
       accent,
+      template,
+      recipientName: tailoredPackage.recipientName,
+      dateLabel: todayFormatted,
+      subjectLine: tailoredPackage.subjectLine,
+      keyHighlights: tailoredPackage.keyHighlights,
     });
     const safeCo = tailorCompany.replace(/[^a-zA-Z0-9]+/g, '_');
     triggerPdfDownload(bytes, `${resume.fullName.replace(/[^a-zA-Z0-9]+/g, '_')}_CoverLetter_${safeCo}.pdf`);
-    toast({ title: 'Cover Letter PDF Exported', variant: 'success' });
+    toast({ title: 'Executive Cover Letter PDF Exported', variant: 'success' });
+  };
+
+  const handleCopyCoverLetter = async () => {
+    if (!tailoredPackage) return;
+    const fullLetter = [
+      tailoredPackage.subjectLine,
+      '',
+      tailoredPackage.coverLetter,
+      '',
+      ...tailoredPackage.keyHighlights.map((h) => `• ${h}`),
+      '',
+      'Sincerely,',
+      resume.fullName,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(fullLetter);
+      toast({ title: 'Cover Letter Copied to Clipboard', variant: 'success' });
+    } catch {
+      toast({ title: 'Copy Failed', variant: 'error' });
+    }
   };
 
   const toggleVoiceRecording = () => {
@@ -1128,127 +1199,234 @@ function CareerForgeWorkspace() {
                   featureName="Autonomous Job Tailor & BullMQ Auto-Tracker"
                   onUpgrade={() => monetization.setUpgradeOpen(true)}
                 />
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <Card className="border-primary/30">
-                    <CardHeader>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <CardTitle>FR-1.4: Autonomous Job Tailor</CardTitle>
-                          <CardDescription>Generates tailored summary + executive cover letter PDF in one click</CardDescription>
-                        </div>
-                        <Badge variant="default">$19/mo Copilot</Badge>
-                      </div>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-3">
-                      <Input
-                        value={tailorUrl}
-                        onChange={(e) => setTailorUrl(e.target.value)}
-                        placeholder="Target Job URL (Greenhouse / Lever / LinkedIn)"
-                      />
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <Input
-                          value={tailorCompany}
-                          onChange={(e) => setTailorCompany(e.target.value)}
-                          placeholder="Company Name"
-                        />
-                        <Input
-                          value={tailorRole}
-                          onChange={(e) => setTailorRole(e.target.value)}
-                          placeholder="Target Role"
-                        />
-                      </div>
-                      <Button onClick={handleTailorJob} disabled={tailoring} className="gap-2">
-                        <Sparkles className="size-4" />
-                        {tailoring ? 'Tailoring via Gemini Pro...' : 'Tailor Resume & Cover Letter'}
-                      </Button>
-
-                      {tailoring && <Progress value={tailorProgress} className="mt-1" />}
-
-                      {tailoredPackage && (
-                        <div className="p-4 rounded-xl border border-border bg-bg/70 space-y-3 text-xs">
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                  {/* Left Column (5 cols): Job Tailor + Editor + Auto-Tracker */}
+                  <div className="xl:col-span-5 flex flex-col gap-5">
+                    <Card className="border-primary/30">
+                      <CardHeader>
+                        <div className="flex items-center justify-between">
                           <div>
-                            <strong className="text-primary block mb-1">Tailored Executive Summary:</strong>
-                            <p className="text-text-muted">{tailoredPackage.customSummary}</p>
+                            <CardTitle>FR-1.4: Autonomous Job Tailor</CardTitle>
+                            <CardDescription>Generates tailored summary &amp; paired executive cover letter PDF</CardDescription>
                           </div>
-                          <div>
-                            <strong className="text-text block mb-1">Cover Letter Draft:</strong>
-                            <pre className="whitespace-pre-wrap font-sans text-text-muted bg-surface p-3 rounded-lg border border-border max-h-48 overflow-y-auto">
-                              {tailoredPackage.coverLetter}
-                            </pre>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <Button size="sm" onClick={handleExportCoverLetterPdf} className="gap-1.5">
-                              <Download className="size-3.5" /> Export Cover Letter PDF
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                setApplications((prev) => [
-                                  {
-                                    id: `app_${Date.now()}`,
-                                    company: tailorCompany,
-                                    role: tailorRole,
-                                    status: 'TAILORED',
-                                    appliedAt: 'Just now',
-                                  },
-                                  ...prev,
-                                ]);
-                                toast({ title: `Added ${tailorCompany} to Auto-Tracker`, variant: 'success' });
-                              }}
-                            >
-                              Queue in Auto-Tracker
-                            </Button>
-                          </div>
+                          <Badge variant="default">$19/mo Copilot</Badge>
                         </div>
-                      )}
-                    </CardContent>
-                  </Card>
+                      </CardHeader>
+                      <CardContent className="flex flex-col gap-3">
+                        <Input
+                          value={tailorUrl}
+                          onChange={(e) => setTailorUrl(e.target.value)}
+                          placeholder="Target Job URL (Greenhouse / Lever / LinkedIn)"
+                        />
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <Input
+                            value={tailorCompany}
+                            onChange={(e) => setTailorCompany(e.target.value)}
+                            placeholder="Company Name"
+                          />
+                          <Input
+                            value={tailorRole}
+                            onChange={(e) => setTailorRole(e.target.value)}
+                            placeholder="Target Role"
+                          />
+                        </div>
+                        <Button onClick={handleTailorJob} disabled={tailoring} className="gap-2">
+                          <Sparkles className="size-4" />
+                          {tailoring ? 'Tailoring via Gemini Pro...' : 'Tailor Resume & Cover Letter'}
+                        </Button>
 
-                  <Card>
-                    <CardHeader>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <CardTitle>FR-1.6: Autonomous Auto-Tracker</CardTitle>
-                          <CardDescription>Click any status badge to advance BullMQ follow-up pipeline</CardDescription>
-                        </div>
-                        <Badge variant="success">Active Worker</Badge>
-                      </div>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      {applications.map((app) => (
-                        <div
-                          key={app.id}
-                          className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-border bg-bg/60"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-semibold text-sm text-text truncate">{app.company}</p>
-                            <p className="text-xs text-text-muted truncate">
-                              {app.role} • {app.appliedAt}
-                            </p>
+                        {tailoring && <Progress value={tailorProgress} className="mt-1" />}
+
+                        {tailoredPackage && (
+                          <div className="p-3.5 rounded-xl border border-border bg-bg/70 space-y-3 text-xs">
+                            <div>
+                              <strong className="text-primary block mb-1">Tailored Executive Summary:</strong>
+                              <p className="text-text-muted leading-relaxed">{tailoredPackage.customSummary}</p>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {tailoredPackage.priorityKeywords.map((kw) => (
+                                <Badge key={kw} variant="secondary" className="text-[10px]">
+                                  {kw}
+                                </Badge>
+                              ))}
+                            </div>
+
+                            <div className="pt-2 border-t border-border space-y-2">
+                              <div className="flex items-center justify-between">
+                                <strong className="text-text">Customize Letter Details</strong>
+                                <button
+                                  type="button"
+                                  onClick={() => setCoverLetterEditMode((v) => !v)}
+                                  className="text-primary font-semibold hover:underline cursor-pointer"
+                                >
+                                  {coverLetterEditMode ? 'Collapse Editor' : 'Edit Body & Recipient'}
+                                </button>
+                              </div>
+
+                              {coverLetterEditMode && (
+                                <div className="space-y-2">
+                                  <Input
+                                    value={tailoredPackage.recipientName}
+                                    onChange={(e) =>
+                                      setTailoredPackage({ ...tailoredPackage, recipientName: e.target.value })
+                                    }
+                                    placeholder="Recipient (e.g. Hiring Committee)"
+                                    className="h-8 text-xs"
+                                  />
+                                  <Input
+                                    value={tailoredPackage.subjectLine}
+                                    onChange={(e) =>
+                                      setTailoredPackage({ ...tailoredPackage, subjectLine: e.target.value })
+                                    }
+                                    placeholder="RE: Subject Line"
+                                    className="h-8 text-xs"
+                                  />
+                                  <textarea
+                                    value={tailoredPackage.coverLetter}
+                                    onChange={(e) =>
+                                      setTailoredPackage({ ...tailoredPackage, coverLetter: e.target.value })
+                                    }
+                                    rows={7}
+                                    className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary leading-relaxed"
+                                  />
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap gap-2">
+                              <Button size="sm" onClick={handleExportCoverLetterPdf} className="gap-1.5">
+                                <Download className="size-3.5" /> Export Cover Letter PDF
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setApplications((prev) => [
+                                    {
+                                      id: `app_${Date.now()}`,
+                                      company: tailorCompany,
+                                      role: tailorRole,
+                                      status: 'TAILORED',
+                                      appliedAt: 'Just now',
+                                    },
+                                    ...prev,
+                                  ]);
+                                  toast({ title: `Added ${tailorCompany} to Auto-Tracker`, variant: 'success' });
+                                }}
+                              >
+                                Queue in Auto-Tracker
+                              </Button>
+                            </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => cycleApplicationStatus(app.id)}
-                            className="cursor-pointer shrink-0"
-                            title="Click to cycle pipeline status"
+                        )}
+                      </CardContent>
+                    </Card>
+
+                    <Card>
+                      <CardHeader>
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <CardTitle>FR-1.6: Autonomous Auto-Tracker</CardTitle>
+                            <CardDescription>Click any status badge to advance BullMQ follow-up pipeline</CardDescription>
+                          </div>
+                          <Badge variant="success">Active Worker</Badge>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        {applications.map((app) => (
+                          <div
+                            key={app.id}
+                            className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-border bg-bg/60"
                           >
-                            <Badge
-                              variant={
-                                app.status === 'FOLLOW_UP_SENT'
-                                  ? 'success'
-                                  : app.status === 'TAILORED'
-                                    ? 'default'
-                                    : 'secondary'
-                              }
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm text-text truncate">{app.company}</p>
+                              <p className="text-xs text-text-muted truncate">
+                                {app.role} • {app.appliedAt}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => cycleApplicationStatus(app.id)}
+                              className="cursor-pointer shrink-0"
+                              title="Click to cycle pipeline status"
                             >
-                              {app.status}
-                            </Badge>
-                          </button>
+                              <Badge
+                                variant={
+                                  app.status === 'FOLLOW_UP_SENT'
+                                    ? 'success'
+                                    : app.status === 'TAILORED'
+                                      ? 'default'
+                                      : 'secondary'
+                                }
+                              >
+                                {app.status}
+                              </Badge>
+                            </button>
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  </div>
+
+                  {/* Right Column (7 cols): Live Paired Cover Letter Paper Preview */}
+                  <div className="xl:col-span-7 xl:sticky xl:top-20 flex flex-col gap-4">
+                    <Card className="border-primary/30">
+                      <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={template}
+                            onChange={(e) => setTemplate(e.target.value as ResumeTemplateId)}
+                            aria-label="Cover Letter Template"
+                            className="h-8 rounded-lg border border-border bg-bg px-2.5 text-xs font-medium text-text"
+                          >
+                            {Object.values(RESUME_TEMPLATES).map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name}
+                              </option>
+                            ))}
+                          </select>
+
+                          <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-border bg-bg">
+                            {Object.values(RESUME_ACCENTS).map((ac) => (
+                              <button
+                                key={ac.id}
+                                type="button"
+                                title={ac.name}
+                                onClick={() => setAccent(ac.id)}
+                                className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
+                                  accent === ac.id ? 'ring-2 ring-primary ring-offset-1 scale-110' : 'opacity-75 hover:opacity-100'
+                                }`}
+                                style={{ backgroundColor: ac.hex }}
+                              />
+                            ))}
+                          </div>
                         </div>
-                      ))}
-                    </CardContent>
-                  </Card>
+
+                        <div className="flex items-center gap-2">
+                          <Button variant="outline" size="sm" className="h-8 text-xs gap-1" onClick={handleCopyCoverLetter}>
+                            <Copy className="size-3.5" /> Copy Letter
+                          </Button>
+                          <Button size="sm" className="h-8 text-xs gap-1.5" onClick={handleExportCoverLetterPdf}>
+                            <Download className="size-3.5" /> Export Letter PDF
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    <CoverLetterPaperPreview
+                      data={resume}
+                      companyName={tailorCompany}
+                      targetRole={tailorRole}
+                      recipientName={tailoredPackage.recipientName}
+                      dateLabel={todayFormatted}
+                      subjectLine={tailoredPackage.subjectLine}
+                      letterBody={tailoredPackage.coverLetter}
+                      keyHighlights={tailoredPackage.keyHighlights}
+                      template={template}
+                      paperSize={paperSize}
+                      accent={accent}
+                    />
+                  </div>
                 </div>
               </div>
             ),
