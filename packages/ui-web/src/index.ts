@@ -67,3 +67,8 @@ export type { AppearanceManagerProps } from './components/appearance-manager';
 
 export { AppShell, ECOSYSTEM_APPS } from './components/app-shell';
 export type { AppShellProps, AppConfig } from './components/app-shell';
+
+export { DevmindsProducts } from './components/devminds-products';
+export type { DevmindsProductsProps } from './components/devminds-products';
+export { DEVMINDS_PRODUCTS } from './data/devminds-products';
+export type { DevmindsProduct, DevmindsProductSlug } from './data/devminds-products';

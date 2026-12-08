@@ -2,6 +2,7 @@
   "name": "@repo/ui-web",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -15,7 +16,8 @@
   "scripts": {
     "build": "tsc --noEmit",
     "clean": "rm -rf dist",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@repo/theme-engine": "workspace:*",
