@@ -8,6 +8,7 @@ import { Badge } from './badge';
 import { Button } from './button';
 import { Dialog } from './dialog';
 import { AppearanceManager } from './appearance-manager';
+import { DevmindsProducts } from './devminds-products';
 import { useLayout } from './layout-manager';
 import { ToastProvider } from './toast';
 
@@ -234,8 +235,10 @@ export function AppShell({ appId, children, activeNav = 'app', className }: AppS
         </main>
 
         {/* Footer */}
-        <footer className="border-t border-border bg-surface/40 py-5 text-center text-xs text-text-muted no-print">
-          <div className={cn(containerWidth, 'mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2')}>
+        <footer className="border-t border-border bg-surface/40 text-xs text-text-muted no-print">
+          {/* App ids double as DevMinds product slugs, so the current app's tile is marked as the current page. */}
+          <DevmindsProducts currentSlug={appId} className={cn(containerWidth, 'mx-auto px-4 pt-8 pb-6')} />
+          <div className={cn(containerWidth, 'mx-auto px-4 py-5 border-t border-border text-center flex flex-col sm:flex-row items-center justify-between gap-2')}>
             <span>
               Unified Multi-App AI Ecosystem • Domain: <strong className="text-text">devminds.net</strong>
             </span>
